@@ -221,6 +221,42 @@ simply never appears in `sensor_readings_cal`; run a naive "apply in order" rest
 **errors**, because re-applying 004 fails while the 1min_cal view still references the
 view 004 is about to drop.
 
+### Updating the server images
+
+The server images are unpinned tags (`latest`, `latest-pg16`, `2`), so an update is
+`docker compose pull && docker compose up -d` in `server/` — with two things around it:
+
+1. **Dump the database first** — it has no other backup (§9). A custom-format dump runs
+   in a few minutes and is roughly a quarter of the DB size:
+   `docker exec server-timescaledb-1 pg_dump -U postgres -d sensors -Fc -Z 6 > sensors.dump`.
+   Its warnings about *circular foreign-key constraints* on `continuous_agg` are normal for
+   TimescaleDB and do not mean the dump is bad.
+2. **A new TimescaleDB image does not upgrade the extension** inside an existing database —
+   the `.so` files change but `extversion` stays put until you run, as the first statement
+   of a fresh session:
+   `docker exec server-timescaledb-1 psql -X -U postgres -d sensors -c "ALTER EXTENSION timescaledb UPDATE"`
+   and check with `SELECT extversion FROM pg_extension WHERE extname='timescaledb'`.
+
+Last done 2026-11-07: TimescaleDB 2.28.2 → 2.31.0 (PostgreSQL 16.14 → 16.15), Grafana
+13.1 → 13.3, Telegraf 1.39 → 1.40. Health-check afterwards with §8; Grafana logging
+"Failed to read plugin provisioning files" is harmless (no `provisioning/plugins` dir).
+
+### Edge checkouts made before the history rewrite
+
+`origin/main` was rewritten in July 2026 (scrubbing identifiers per §11). A checkout
+cloned before that has the same commits under **old hashes**, so `git pull` on it fails
+with *"Diverging branches can't be fast-forwarded"* even though nothing was lost. Check
+before touching it: the old `HEAD` should be tree-identical to its rewritten twin in
+origin (`git diff --stat HEAD <twin>` prints nothing — find the twin by commit subject),
+and only then move the checkout to `origin/main` (keep the old ref as a branch).
+
+### Slow-uplink edge nodes
+
+On a node with a weak uplink, one big download (an image pull, a kernel or firmware
+upgrade) saturates the link and drops the node's MQTT publishes and remote access until
+it finishes. Throttle apt there (`Acquire::http::Dl-Limit` in `apt.conf.d`), and pull
+images only when an ingest gap is acceptable — Docker has no download rate limit.
+
 ## 11. Committing — the hygiene gate
 
 This repo is **public**. Before every commit, check the staged diff *and the commit
