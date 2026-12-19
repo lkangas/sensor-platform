@@ -237,8 +237,19 @@ The server images are unpinned tags (`latest`, `latest-pg16`, `2`), so an update
    `docker exec server-timescaledb-1 psql -X -U postgres -d sensors -c "ALTER EXTENSION timescaledb UPDATE"`
    and check with `SELECT extversion FROM pg_extension WHERE extname='timescaledb'`.
 
-Last done 2026-11-07: TimescaleDB 2.28.2 → 2.31.0 (PostgreSQL 16.14 → 16.15), Grafana
-13.1 → 13.3, Telegraf 1.39 → 1.40. Health-check afterwards with §8; Grafana logging
+Also worth a copy before a Grafana jump: its data volume, e.g.
+`docker run --rm --volumes-from server-grafana-1 alpine tar czf - -C /var/lib/grafana . > grafana-data.tgz`.
+
+3. **Check every container really moved to the new image.** `docker compose up -d` after a
+   pull has been seen to leave a container (Caddy) on the old one. Compare
+   `docker inspect -f '{{.Image}}' <container>` with
+   `docker image inspect -f '{{.Id}}' <its image>`, and
+   `docker compose up -d --force-recreate <service>` any that differ. Locally built images
+   (`fmi-weather`, decoders) need `docker compose build --pull` to pick up a new base.
+
+Last done 2026-12-19: TimescaleDB extension 2.31.0 → 2.32.3, Grafana 13.4.0, Telegraf
+1.41.0, Mosquitto 2.1.4. Before that 2026-11-07: TimescaleDB 2.28.2 → 2.31.0
+(PostgreSQL 16.14 → 16.15), Grafana 13.1 → 13.3, Telegraf 1.39 → 1.40. Health-check afterwards with §8; Grafana logging
 "Failed to read plugin provisioning files" is harmless (no `provisioning/plugins` dir).
 
 ### Edge checkouts made before the history rewrite
